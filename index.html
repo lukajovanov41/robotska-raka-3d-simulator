@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="mk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="3Д веб симулатор на роботска рака со директна и инверзна кинематика (Three.js)" />
+  <title>Роботска рака — 3Д симулатор</title>
+  <meta name="claude:search" content="Интерактивен 3Д симулатор на 3Д печатена роботска рака со пет зглобови и хватач, изграден со Three.js. Корисникот ги движи зглобовите со лизгачи, внесува цел за инверзна кинематика, гледа Јакобијан, сингуларности и работен простор, и пушта демо програма „земи и остави“. Изгледа како инженерски алат со жолта индустриска рака на светла мрежа." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2317202a'/%3E%3Cpath d='M8 26h16M12 26l3-9 7-6' stroke='%23f0b323' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='11' r='2.5' fill='%23d1366b'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>Роботска рака</h1>
+        <p class="brand-sub">3Д симулатор со директна и инверзна кинематика</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <label class="select-inline" data-spec="variant">
+        <span>STL модел</span>
+        <select id="variant-select" aria-label="Избор на STL модел"></select>
+      </label>
+      <button class="btn primary" id="tb-demo" data-spec="demo">▶ Пушти демо</button>
+      <button class="toggle" id="tb-frames" aria-pressed="true" data-spec="frames">DH рамки</button>
+      <span class="api-status" id="api-status" title="Статус на REST/WebSocket врската" data-spec="api">API: исклучено</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ЛЕВ ПАНЕЛ: контроли -->
+    <aside class="panel left" aria-label="Контролен панел">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="fk" aria-selected="true">Агли (FK)</button>
+        <button role="tab" data-tab="ik">Цел (IK)</button>
+        <button role="tab" data-tab="analysis">Анализа</button>
+        <button role="tab" data-tab="traj">Патека</button>
+        <button role="tab" data-tab="settings">Поставки</button>
+      </nav>
+      <section class="tabpanel" id="tab-fk" role="tabpanel"></section>
+      <section class="tabpanel" id="tab-ik" role="tabpanel" hidden></section>
+      <section class="tabpanel" id="tab-analysis" role="tabpanel" hidden></section>
+      <section class="tabpanel" id="tab-traj" role="tabpanel" hidden></section>
+      <section class="tabpanel" id="tab-settings" role="tabpanel" hidden></section>
+    </aside>
+
+    <!-- 3Д СЦЕНА -->
+    <section class="viewport" id="viewport" aria-label="3Д приказ на роботската рака">
+      <div class="loading" id="loading">
+        <div class="loading-bar"><span id="loading-fill"></span></div>
+        <p id="loading-text">Вчитување на STL моделот…</p>
+      </div>
+      <div class="view-hint"><span>Лев клик ротира</span><span>Тркалце зумира</span><span>Десен клик поместува</span></div>
+      <div class="view-buttons" role="group" aria-label="Поглед">
+        <button data-view="iso" title="Изометриски поглед">Изо</button>
+        <button data-view="front" title="Поглед одпред">Напред</button>
+        <button data-view="side" title="Поглед одстрана">Страна</button>
+        <button data-view="top" title="Поглед одозгора">Горе</button>
+      </div>
+      <div class="toasts" id="toasts" aria-live="polite"></div>
+      <div class="demo-caption" id="demo-caption" hidden aria-live="polite"></div>
+    </section>
+
+    <!-- ДЕСЕН ПАНЕЛ: податоци во реално време -->
+    <aside class="panel right" aria-label="Податоци во реално време" id="telemetry" data-spec="data"></aside>
+  </main>
+
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
