@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="mk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Пример клиент — REST и WebSocket</title>
+  <style>
+    :root { --ink: #17202a; --rule: #cfd6de; --accent: #0b6e73; --target: #d1366b; }
+    body { font-family: 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink); margin: 0; background: #f2f5f8; }
+    main { max-width: 980px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    header { grid-column: 1 / -1; border-bottom: 1px solid var(--ink); padding-bottom: 8px; }
+    h1 { font-size: 20px; margin: 0; } h2 { font-size: 15px; margin: 0 0 8px; }
+    section { background: #fff; border: 1px solid var(--rule); border-radius: 3px; padding: 12px; }
+    label { display: inline-flex; flex-direction: column; font-size: 12px; margin: 0 6px 8px 0; color: #4a5563; }
+    input, select { width: 78px; padding: 4px; border: 1px solid var(--rule); border-radius: 3px; font: inherit; }
+    button { border: 1px solid var(--ink); background: #fff; border-radius: 3px; padding: 5px 10px; cursor: pointer; margin: 2px 4px 2px 0; font: inherit; font-size: 13px; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    pre { background: #17202a; color: #d8e1ea; padding: 10px; border-radius: 3px; font-size: 12px; max-height: 300px; overflow: auto; margin: 0; white-space: pre-wrap; }
+    .state { font-variant-numeric: tabular-nums; font-size: 13px; }
+    .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--rule); }
+    .pill.on { border-color: #2d7d46; color: #2d7d46; }
+    .full { grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Пример клиент за надворешна контрола</h1>
+    <p style="margin:4px 0 0;font-size:13px">REST: <code>/api/…</code>, WebSocket: <code>/ws</code>. <span id="conn" class="pill">WS: исклучено</span> <span id="app" class="pill">симулатор: ?</span></p>
+  </header>
+
+  <section>
+    <h2>Зглобови (POST /api/joints)</h2>
+    <div id="joints"></div>
+    <label>Хватач %<input id="g" type="number" value="50" min="0" max="100" /></label>
+    <div>
+      <button class="primary" id="send-joints">Испрати</button>
+      <button id="home">Почетна поза</button>
+      <button id="stop">Стоп</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Инверзна кинематика (POST /api/ik)</h2>
+    <label>X [m]<input id="x" type="number" step="0.01" value="0.22" /></label>
+    <label>Y [m]<input id="y" type="number" step="0.01" value="0.10" /></label>
+    <label>Z [m]<input id="z" type="number" step="0.01" value="0.12" /></label><br />
+    <label>Roll°<input id="r" type="number" value="0" /></label>
+    <label>Pitch°<input id="p" type="number" value="45" /></label>
+    <label>Yaw°<input id="yw" type="number" value="25" /></label>
+    <label>Режим<select id="mode"><option value="pose">поза</option><option value="position">само позиција</option></select></label>
+    <label>Движење<select id="motion"><option value="joint">зглобно</option><option value="cartesian">праволиниско</option></select></label>
+    <div><button class="primary" id="send-ik">Пресметај и изврши</button><button id="fk">FK на серверот</button></div>
+  </section>
+
+  <section>
+    <h2>Состојба во живо (WebSocket)</h2>
+    <div class="state" id="state">—</div>
+  </section>
+
+  <section>
+    <h2>Снимање</h2>
+    <button id="rec-start">Започни</button><button id="rec-stop">Запри</button>
+    <a href="/api/trajectory?format=csv" target="_blank"><button>Преземи CSV</button></a>
+    <a href="/api/trajectory?format=json" target="_blank"><button>Преземи JSON</button></a>
+  </section>
+
+  <section class="full">
+    <h2>Одговори</h2>
+    <pre id="log">Отворете го и симулаторот (истата адреса, без /examples/…) за командите да ја движат раката.</pre>
+  </section>
+</main>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const names = ['Основа', 'Рамо', 'Лакт', 'Зглоб 1', 'Зглоб 2'];
+  names.forEach((n, i) => $('joints').insertAdjacentHTML('beforeend', `<label>${n}°<input id="q${i}" type="number" value="0" step="1" /></label>`));
+  const log = (title, obj) => { $('log').textContent = `${title}\n${JSON.stringify(obj, null, 2)}\n\n` + $('log').textContent.slice(0, 4000); };
+  async function api(method, path, body) {
+    const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const json = await res.json();
+    log(`${method} ${path}`, json);
+    return json;
+  }
+  $('send-joints').onclick = () => api('POST', '/api/joints', { joints: names.map((_, i) => +$(`q${i}`).value), gripper: +$('g').value });
+  $('home').onclick = () => api('POST', '/api/home');
+  $('stop').onclick = () => api('POST', '/api/stop');
+  $('send-ik').onclick = () => api('POST', '/api/ik', { position: [+$('x').value, +$('y').value, +$('z').value], rpy: [+$('r').value, +$('p').value, +$('yw').value], mode: $('mode').value, motion: $('motion').value });
+  $('fk').onclick = () => api('POST', '/api/fk', { joints: names.map((_, i) => +$(`q${i}`).value) });
+  $('rec-start').onclick = () => api('POST', '/api/record', { action: 'start' });
+  $('rec-stop').onclick = () => api('POST', '/api/record', { action: 'stop' });
+
+  function connect() {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { $('conn').textContent = 'WS: поврзано'; $('conn').classList.add('on'); };
+    ws.onclose = () => { $('conn').textContent = 'WS: исклучено'; $('conn').classList.remove('on'); setTimeout(connect, 3000); };
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'welcome') { $('app').textContent = `симулатор: ${m.appConnected ? 'отворен' : 'не е отворен'}`; $('app').classList.toggle('on', m.appConnected); }
+      if (m.type === 'state' && m.state) {
+        const s = m.state;
+        $('app').textContent = 'симулатор: отворен'; $('app').classList.add('on');
+        $('state').innerHTML = `Агли: ${Object.values(s.joints).map((v) => v.toFixed(1) + '°').join(', ')}<br>Хватач: ${s.gripper}%<br>TCP: (${s.position_m.join(', ')}) m<br>RPY: (${s.rpy_deg.join(', ')})°<br>Сингуларност: ${s.singularity.level}, σmin = ${s.singularity.sigmaMin}`;
+      }
+    };
+  }
+  connect();
+</script>
+</body>
+</html>
