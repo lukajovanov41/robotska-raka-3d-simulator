@@ -10,8 +10,10 @@ import { IKSolver } from '../src/kinematics/ik.js';
 import { geometricJacobian, numericJacobian, analyzeJacobian } from '../src/kinematics/jacobian.js';
 import { svd, matMul, transpose, det, dampedPinv } from '../src/kinematics/linalg.js';
 import { RfromRPY, rpyFromR, angleBetween, DEG, RAD, getP } from '../src/kinematics/transforms.js';
-import { quintic, jointTrajectory, TrajectoryRecorder } from '../src/kinematics/trajectory.js';
+import { quintic, jointTrajectory, cartesianTrajectory, TrajectoryRecorder } from '../src/kinematics/trajectory.js';
 import { sampleWorkspace, mulberry32 } from '../src/kinematics/workspace.js';
+import { EventBus } from '../src/core/EventBus.js';
+import { RobotController } from '../src/core/RobotController.js';
 
 const config = JSON.parse(fs.readFileSync(new URL('../public/config/robot-config.json', import.meta.url)));
 const model = new RobotModel(config);
@@ -163,4 +165,53 @@ test('Работен простор: облак без судир со подл�
   assert.ok(ws.count > 1500);
   for (let i = 0; i < ws.count; i++) assert.ok(ws.points[3 * i + 2] >= -1e-6);
   assert.ok(ws.profile.rows.length > 10);
+});
+
+test('IK (поза): достижна точка со произволна ориентација никогаш не е „недостижна“', () => {
+  let many = 0;
+  for (let k = 0; k < 150; k++) {
+    const p = model.fk(randomSafeQ()).p; // точката е сигурно во работниот простор
+    const R = RfromRPY((rnd() - 0.5) * 360 * DEG, (rnd() - 0.5) * 180 * DEG, (rnd() - 0.5) * 360 * DEG);
+    const r = ik.solve({ p, R }, { current: model.home });
+    assert.ok(r.ok, `${p.map((v) => v.toFixed(1))} мора да има решение`);
+    for (const s of r.solutions) {
+      const f = model.fk(s.q);
+      assert.ok(Math.hypot(...f.p.map((v, i) => v - p[i])) < 0.5);
+      assert.ok(model.withinLimits(s.q) && !model.floorCheck(s.q).collides);
+      assert.ok(s.oriErr >= r.best.oriErr - 0.5 * DEG, 'првото решение има најмала грешка во ориентација');
+    }
+    assert.equal(new Set(r.solutions.map((s) => s.label)).size, r.solutions.length);
+    if (r.solutions.length > 1) many++;
+  }
+  assert.ok(many > 75, `повеќе решенија во ${many}/150 случаи`);
+});
+
+test('Праволиниска траекторија: TCP останува на правата и стигнува до целта', () => {
+  const q0 = [-30, 20, -30, 0, 50].map((v) => v * DEG);
+  const a = model.fk(q0);
+  const b = [a.p[0], a.p[1] + 60, a.p[2] - 30];
+  const tr = cartesianTrajectory(model, ik, q0, { p: b, R: a.R });
+  assert.ok(tr.ok);
+  const d = b.map((v, i) => v - a.p[i]), L = Math.hypot(...d);
+  for (const q of tr.samples) {
+    const e = model.fk(q).p.map((v, i) => v - a.p[i]);
+    const s = e.reduce((acc, v, i) => acc + v * d[i], 0) / L;
+    assert.ok(Math.hypot(...e.map((v, i) => v - (d[i] / L) * s)) < 0.5, 'отстапување од правата < 0.5 mm');
+  }
+  assert.ok(Math.hypot(...model.fk(tr.samples.at(-1)).p.map((v, i) => v - b[i])) < 0.5);
+});
+
+test('Контролер: секое избрано решение се извршува, и со зглобно и со праволиниско движење', () => {
+  for (const motion of ['joint', 'cartesian']) {
+    const bus = new EventBus();
+    const c = new RobotController(model, bus, config);
+    const res = c.onRequestIK({ target: { position: [100, 200, 150], rpy: [0, 0, 0] }, motion, execute: false });
+    assert.ok(res.solutions.length > 1);
+    for (const s of res.solutions.slice().reverse()) {
+      bus.emit('ik:select', { index: s.id, motion });
+      if (!c.anim && s.id === 0) continue; // правата до најдоброто решение може да не е изводлива (се прикажува порака)
+      for (let i = 0; i < 2000 && c.anim; i++) c.update(0.02);
+      assert.ok(Math.hypot(...model.fk(c.q).p.map((v, i) => v - res.target.p[i])) < 1, `${motion}: ${s.label}`);
+    }
+  }
 });

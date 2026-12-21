@@ -159,25 +159,17 @@ export class IKSolver {
       const R = getR(fk.T);
       const eo = target.R ? rotationError(target.R, R) : [0, 0, 0];
       oriErr = norm(eo);
-      const Jp = J.slice(0, 3), Jo = J.slice(3, 6);
-      // пригушување: поголемо близу сингуларност (Nakamura & Hanafusa)
-      const lamP = 0.5 + (posErr > 50 ? 5 : 0);
-      const JpT = transpose(Jp);
-      const Ap = matMul(Jp, JpT); for (let i = 0; i < 3; i++) Ap[i][i] += lamP * lamP;
-      const yp = solve(Ap, ep);
-      let dq = matVec(JpT, yp);
-      if (mode === 'pose' && target.R) {
-        // N = I − Jp⁺Jp (проектор во нул-просторот на позицискиот Јакобијан)
-        const Ap0 = matMul(Jp, JpT); for (let i = 0; i < 3; i++) Ap0[i][i] += 1e-6;
-        const P = matMul(JpT, matMul(solve(Ap0, eye(3)), Jp));
-        const N = eye(n).map((row, i) => row.map((v, j) => v - P[i][j]));
-        const Jt = matMul(Jo, N);
-        const r = vecAdd(eo, matVec(Jo, dq), -1);
-        const lamO = 0.03;
-        const JtT = transpose(Jt);
-        const Ao = matMul(Jt, JtT); for (let i = 0; i < 3; i++) Ao[i][i] += lamO * lamO;
-        const yo = solve(Ao, r);
-        dq = vecAdd(dq, matVec(JtT, yo));
+      // Зглоб што е на граница и чекорот го турка надвор се „заклучува“ (неговата колона
+      // во Јакобијанот станува 0) и чекорот се пресметува повторно со останатите зглобови.
+      // Без ова, ориентацијата може да турка кон граница и да ја расипе позицијата.
+      const locked = new Array(n).fill(false);
+      let dq;
+      for (let pass = 0; pass <= n; pass++) {
+        dq = this.priorityStep(J, locked, ep, posErr, eo, mode === 'pose' && !!target.R);
+        const hit = dq.findIndex((v, i) => !locked[i]
+          && ((v > 0 && q[i] >= model.joints[i].max - 1e-9) || (v < 0 && q[i] <= model.joints[i].min + 1e-9)));
+        if (hit < 0) break;
+        locked[hit] = true;
       }
       // ограничување на чекорот
       const m = Math.max(...dq.map(Math.abs));
@@ -195,6 +187,31 @@ export class IKSolver {
     posErr = norm(target.p.map((v, i) => v - fk.p[i]));
     oriErr = target.R ? norm(rotationError(target.R, fk.R)) : 0;
     return { q, posErr, oriErr, iterations: it };
+  }
+
+  /** Еден DLS чекор: позицијата е примарна, ориентацијата само во нул-просторот на позицијата. */
+  priorityStep(J, locked, ep, posErr, eo, useOri) {
+    const n = this.model.n;
+    const free = (row) => row.map((v, j) => (locked[j] ? 0 : v));
+    const Jp = J.slice(0, 3).map(free), Jo = J.slice(3, 6).map(free);
+    // пригушување: поголемо кога целта е далеку (Nakamura & Hanafusa)
+    const lamP = 0.5 + (posErr > 50 ? 5 : 0);
+    const JpT = transpose(Jp);
+    const Ap = matMul(Jp, JpT); for (let i = 0; i < 3; i++) Ap[i][i] += lamP * lamP;
+    let dq = matVec(JpT, solve(Ap, ep));
+    if (useOri) {
+      // N = I − Jp⁺Jp (проектор во нул-просторот на позицискиот Јакобијан)
+      const Ap0 = matMul(Jp, JpT); for (let i = 0; i < 3; i++) Ap0[i][i] += 1e-6;
+      const P = matMul(JpT, matMul(solve(Ap0, eye(3)), Jp));
+      const N = eye(n).map((row, i) => row.map((v, j) => v - P[i][j]));
+      const Jt = matMul(Jo, N);
+      const r = vecAdd(eo, matVec(Jo, dq), -1);
+      const lamO = 0.03;
+      const JtT = transpose(Jt);
+      const Ao = matMul(Jt, JtT); for (let i = 0; i < 3; i++) Ao[i][i] += lamO * lamO;
+      dq = vecAdd(dq, matVec(JtT, solve(Ao, r)));
+    }
+    return dq;
   }
 
   /* ------------------------------------------------------------------ */
@@ -216,21 +233,22 @@ export class IKSolver {
     const { seeds, reason: armReason, info: armInfo, W } = this.analyticSeeds(target.p, Rseed);
     // семиња: сите аналитички гранки + тековната поза (за решение „најблиску до сегашното“)
     const allSeeds = [...seeds, current.slice()];
-    if (mode === 'position') {
-      // кога ориентацијата е слободна, пробуваме неколку типични насоки на приод
-      // (хоризонтално кон целта, под 45° и вертикално надолу) за да ги најдеме сите гранки
-      const yaw = Math.atan2(target.p[1], target.p[0]);
-      for (const pitch of [0, 45 * DEG, 90 * DEG, -45 * DEG]) {
-        allSeeds.push(...this.analyticSeeds(target.p, RfromRPY(0, pitch, yaw)).seeds);
-      }
+    // Типични насоки на приод (хоризонтално кон целта, под 45° и вертикално надолу) за да ги
+    // најдеме сите гранки. Потребни се и во режим „поза“: со 5 СС бараната ориентација често
+    // не е остварлива, па центарот на зглобот од неа е недостижен иако самата точка е достижна.
+    const yaw = Math.atan2(target.p[1], target.p[0]);
+    for (const pitch of [0, 45 * DEG, 90 * DEG, -45 * DEG]) {
+      allSeeds.push(...this.analyticSeeds(target.p, RfromRPY(0, pitch, yaw)).seeds);
     }
 
     const raw = [];
     for (const s of allSeeds) {
       const r = this.refine(s, mode === 'pose' ? target : { p: target.p }, mode);
-      if (mode === 'position' && target.R) r.oriErr = norm(rotationError(target.R, model.fk(r.q).R));
       raw.push(r);
+      // резерва: ако со ориентацијата нема валидно решение од ова семе, важи само позицијата
+      if (mode === 'pose' && (r.posErr > 0.5 || model.floorCheck(r.q).collides)) raw.push(this.refine(s, { p: target.p }, 'position'));
     }
+    if (target.R) for (const r of raw) r.oriErr = norm(rotationError(target.R, model.fk(r.q).R));
     // валидност
     const valid = [];
     const rejected = { limits: 0, floor: 0, pos: 0 };
@@ -250,16 +268,17 @@ export class IKSolver {
       ...this.branchLabel(r.q),
       distance: Math.sqrt(r.q.reduce((s, v, i) => s + (v - current[i]) ** 2, 0)),
     }));
-    if (mode === 'position') {
-      // „само позиција“: рака со 5 СС има бесконечно многу решенија (2 слободни СС);
-      // за секоја гранка (рамо/лакт/зглоб) го задржуваме решението најблиску до тековната поза
-      const byBranch = new Map();
-      for (const s of sols) {
-        const b = byBranch.get(s.label);
-        if (!b || s.distance < b.distance) byBranch.set(s.label, s);
-      }
-      sols = [...byBranch.values()];
+    // По едно решение за секоја гранка (рамо/лакт/зглоб). „Поза“: она со најмала грешка во
+    // ориентација. „Само позиција“ (бесконечно многу решенија, 2 слободни СС): најблиското до тековната поза.
+    const better = mode === 'position'
+      ? (a, b) => a.distance < b.distance
+      : (a, b) => a.oriErr < b.oriErr - 1e-6;
+    const byBranch = new Map();
+    for (const s of sols) {
+      const b = byBranch.get(s.label);
+      if (!b || better(s, b)) byBranch.set(s.label, s);
     }
+    sols = [...byBranch.values()];
     // подредување: прво најмала грешка во ориентација (заокружено на 0.5°), потоа најблиско до тековното
     sols.sort((a, b) => (Math.round(a.oriErr / (0.5 * DEG)) - Math.round(b.oriErr / (0.5 * DEG))) || (a.distance - b.distance));
     sols.forEach((s, i) => { s.id = i; });

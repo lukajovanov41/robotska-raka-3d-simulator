@@ -124,18 +124,26 @@ export class RobotController {
     if (!res || !res.ok) return;
     const sol = res.solutions[index] ?? res.solutions[0];
     this.bus.emit('ik:selected', { index: sol.id });
-    if (motion === 'cartesian') {
-      const ct = cartesianTrajectory(this.model, this.ik, this.q, { p: res.target.p, R: res.mode === 'pose' ? res.target.R : null }, {
-        mode: res.mode, steps: this.config.animation?.cartesianSteps ?? 120, speed: 80 * this.speedScale,
-      });
-      if (!ct.ok) {
-        this.bus.emit('message', { level: 'warn', title: ct.error.title, details: ct.error.details });
-        return;
-      }
-      this.startAnimation(ct, { label: 'Праволиниско движење' });
-    } else {
+    if (motion !== 'cartesian') { this.moveTo(sol.q, {}); return; }
+
+    const opts = { steps: this.config.animation?.cartesianSteps ?? 120, speed: 80 * this.speedScale };
+    // Крајната ориентација е онаа на избраното решение (остварлива), а не бараната, која со 5 СС може да не е.
+    let ct = cartesianTrajectory(this.model, this.ik, this.q, { p: res.target.p, R: this.model.fk(sol.q).R }, { ...opts, mode: 'pose' });
+    if (!ct.ok && res.mode === 'position') ct = cartesianTrajectory(this.model, this.ik, this.q, { p: res.target.p }, { ...opts, mode: 'position' });
+    // Права линија не може да ја смени гранката (рамо/лакт/зглоб) без да мине низ сингуларност:
+    // ако е избрано друго решение, до него се оди со движење во зглобен простор.
+    const end = ct.ok ? ct.samples[ct.samples.length - 1] : null;
+    const sameBranch = end && Math.max(...end.map((v, i) => Math.abs(v - sol.q[i]))) * RAD < 5;
+    if (sol.id !== 0 && !sameBranch) {
+      this.bus.emit('message', { level: 'warn', title: 'Избраната конфигурација не се достигнува по права линија', details: ['Премин меѓу конфигурации минува низ сингуларност — се користи зглобно движење.'] });
       this.moveTo(sol.q, {});
+      return;
     }
+    if (!ct.ok) {
+      this.bus.emit('message', { level: 'warn', title: ct.error.title, details: ct.error.details });
+      return;
+    }
+    this.startAnimation(ct, { label: 'Праволиниско движење' });
   }
 
   /** Анимирано движење во зглобен простор (quintic профил). */
