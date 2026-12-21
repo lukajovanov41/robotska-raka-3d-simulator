@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="3Д веб симулатор на роботска рака со директна и инверзна кинематика (Three.js)" />
   <title>Роботска рака — 3Д симулатор</title>
-  <meta name="claude:search" content="Интерактивен 3Д симулатор на 3Д печатена роботска рака со пет зглобови и хватач, изграден со Three.js. Корисникот ги движи зглобовите со лизгачи, внесува цел за инверзна кинематика, гледа Јакобијан, сингуларности и работен простор, и пушта демо програма „земи и остави“. Изгледа како инженерски алат со жолта индустриска рака на светла мрежа." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2317202a'/%3E%3Cpath d='M8 26h16M12 26l3-9 7-6' stroke='%23f0b323' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='11' r='2.5' fill='%23d1366b'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -23,7 +22,7 @@
         <select id="variant-select" aria-label="Избор на STL модел"></select>
       </label>
       <button class="btn primary" id="tb-demo" data-spec="demo">▶ Пушти демо</button>
-      <button class="toggle" id="tb-frames" aria-pressed="true" data-spec="frames">DH рамки</button>
+      <button class="toggle" id="tb-frames" aria-pressed="true" data-spec="frames">Координатни системи</button>
       <span class="api-status" id="api-status" title="Статус на REST/WebSocket врската" data-spec="api">API: исклучено</span>
     </div>
   </header>
@@ -32,10 +31,10 @@
     <!-- ЛЕВ ПАНЕЛ: контроли -->
     <aside class="panel left" aria-label="Контролен панел">
       <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="fk" aria-selected="true">Агли (FK)</button>
-        <button role="tab" data-tab="ik">Цел (IK)</button>
+        <button role="tab" data-tab="fk" aria-selected="true">Зглобови</button>
+        <button role="tab" data-tab="ik">Инверзна</button>
         <button role="tab" data-tab="analysis">Анализа</button>
-        <button role="tab" data-tab="traj">Патека</button>
+        <button role="tab" data-tab="traj">Траекторија</button>
         <button role="tab" data-tab="settings">Поставки</button>
       </nav>
       <section class="tabpanel" id="tab-fk" role="tabpanel"></section>

@@ -10,7 +10,7 @@ export class TelemetryPanel {
   constructor(root, model, config, bus) {
     this.model = model;
     root.append(h('div', { class: 'tele-section' },
-      h('h3', {}, 'Тековни агли q₁…q₅'),
+      h('h3', {}, 'Агли на сите зглобови'),
       (this.jt = h('table', { class: 'tele-table' }))));
     this.jcells = model.joints.map((j, i) => {
       const td = h('td', { class: 'v' });
@@ -21,7 +21,7 @@ export class TelemetryPanel {
     this.jt.append(h('tr', {}, h('td', {}, config.gripper.name), this.gcell, h('td', { class: 'u' }, '%')));
 
     root.append(h('div', { class: 'tele-section' },
-      h('h3', {}, 'Каде е врвот на хватачот (TCP)'),
+      h('h3', {}, 'Позиција на крајниот ефектор (X, Y, Z)'),
       (this.pt = h('table', { class: 'tele-table' }))));
     this.pcells = ['X', 'Y', 'Z'].map((n, i) => {
       const td = h('td', { class: 'v' });
@@ -29,7 +29,7 @@ export class TelemetryPanel {
       return td;
     });
     root.append(h('div', { class: 'tele-section' },
-      h('h3', {}, 'Насока на хватачот — RPY'),
+      h('h3', {}, 'Ориентација на крајниот ефектор'),
       (this.ot = h('table', { class: 'tele-table' }))));
     this.ocells = ['Roll', 'Pitch', 'Yaw'].map((n) => {
       const td = h('td', { class: 'v' });

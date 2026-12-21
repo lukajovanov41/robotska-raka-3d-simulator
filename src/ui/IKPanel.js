@@ -1,8 +1,10 @@
 /**
  * IKPanel.js — кориснички интерфејс за инверзна кинематика.
- * Ги покрива сите влезови од спецификацијата: положба X, Y, Z; насока Roll, Pitch, Yaw
- * (−180° … +180°); два режима (задржана насока / само положба); приказ на работниот
- * простор (облак од точки и обвивка); копчиња „Реши“ и „Врати цел“.
+ * Ги следи трите макети од спецификацијата:
+ *   „Инверзна кинематика – Позиција“ (X, Y, Z),
+ *   „Инверзна кинематика – Ориентација“ (Roll, Pitch, Yaw, −180° … +180°),
+ *   „Контроли за инверзна кинематика“ (Фиксирана ориентација, Само позиција,
+ *   Прикажи достижливи точки, Прикажи workspace, Пресметај, Ресетирај).
  */
 import { h, fmt } from './dom.js';
 import { RAD, DEG } from '../kinematics/transforms.js';
@@ -16,37 +18,37 @@ export class IKPanel {
     this.current = null;
 
     root.append(
-      h('h3', {}, 'Задавање цел за хватачот'),
-      h('p', { class: 'note' }, 'Внесете цел (или повлечете го магента маркерот во сцената) и притиснете „Реши“. Раката има 5 степени на слобода: позицијата се постигнува точно, а ориентацијата колку што дозволува раката (се прикажува грешката).'),
+      h('h3', {}, 'Инверзна кинематика'),
+      h('p', { class: 'note' }, 'Внесете цел (или повлечете го магента маркерот во сцената) и притиснете „Пресметај“. Раката има 5 степени на слобода: позицијата се постигнува точно, а ориентацијата колку што дозволува раката (се прикажува грешката).'),
     );
 
     // --- позиција ---
-    const pos = h('div', { class: 'box', 'data-spec': 'ik-form' }, h('h4', {}, 'Цел — положба (X, Y, Z)'),
+    const pos = h('div', { class: 'box', 'data-spec': 'ik-form' }, h('h4', {}, 'Инверзна кинематика – Позиција'),
       h('p', { class: 'range-note' }, 'X, Y: −0.40 до +0.40 m, Z: 0.00 до +0.45 m (според досегот на раката)'));
     const reach = [[-0.40, 0.40], [-0.40, 0.40], [0.0, 0.45]];
     ['X', 'Y', 'Z'].forEach((n, i) => pos.append(this.field(`p${i}`, n, reach[i][0], reach[i][1], 0.0005, 'm', 4, () => this.fromFields())));
     root.append(pos);
 
     // --- ориентација ---
-    const ori = h('div', { class: 'box', 'data-spec': 'ik-form' }, h('h4', {}, 'Цел — насока (Roll, Pitch, Yaw)'),
+    const ori = h('div', { class: 'box', 'data-spec': 'ik-form' }, h('h4', {}, 'Инверзна кинематика – Ориентација'),
       h('p', { class: 'range-note' }, 'Roll, Pitch, Yaw: −180° до +180°'));
     ['Roll', 'Pitch', 'Yaw'].forEach((n, i) => ori.append(this.field(`r${i}`, n, -180, 180, 0.5, '°', 1, () => this.fromFields())));
     root.append(ori);
 
     // --- контроли ---
-    const ctl = h('div', { class: 'box', 'data-spec': 'ik-controls' }, h('h4', {}, 'Режим и приказ'));
-    this.chkFixed = this.check(ctl, 'Задржи ја насоката', 'Ориентацијата се заклучува на тековната ориентација на хватачот; се менува само позицијата.', (v) => this.onFixed(v));
-    this.chkPosOnly = this.check(ctl, 'Важна е само положбата', 'Ориентацијата се игнорира (5 СС → 2 слободни степени се користат за најмало движење).', (v) => this.onPosOnly(v));
-    this.chkPoints = this.check(ctl, 'Облак од достижни точки', 'Облак од достижни позиции на TCP (Монте Карло), обоен според манипулабилноста.', (v) => bus.emit('view:toggle', { key: 'points', value: v }));
-    this.chkWs = this.check(ctl, 'Обвивка на работниот простор', 'Обвивка на работниот простор (ротационо тело во опсегот на основата).', (v) => bus.emit('view:toggle', { key: 'workspace', value: v }));
+    const ctl = h('div', { class: 'box', 'data-spec': 'ik-controls' }, h('h4', {}, 'Контроли за инверзна кинематика'));
+    this.chkFixed = this.check(ctl, 'Фиксирана ориентација', 'Ориентацијата се заклучува на тековната ориентација на хватачот; се менува само позицијата.', (v) => this.onFixed(v));
+    this.chkPosOnly = this.check(ctl, 'Само позиција', 'Ориентацијата се игнорира (5 СС → 2 слободни степени се користат за најмало движење).', (v) => this.onPosOnly(v));
+    this.chkPoints = this.check(ctl, 'Прикажи достижливи точки', 'Облак од достижни позиции на TCP (Монте Карло), обоен според манипулабилноста (виолетова мала, портокалова голема).', (v) => bus.emit('view:toggle', { key: 'points', value: v }));
+    this.chkWs = this.check(ctl, 'Прикажи workspace', 'Обвивка на работниот простор (ротационо тело во опсегот на основата).', (v) => bus.emit('view:toggle', { key: 'workspace', value: v }));
     this.chkFollow = this.check(ctl, 'Следи ја целта во живо', 'Додека го влечете маркерот, раката веднаш го следи (нумерички DLS чекор).', () => {});
     this.motion = h('select', { 'aria-label': 'Тип на движење' },
       h('option', { value: 'joint' }, 'Зглобно движење (quintic профил)'),
       h('option', { value: 'cartesian' }, 'Праволиниско движење на TCP'));
     ctl.append(h('div', { class: 'row' }, h('span', { class: 'note', style: { margin: 0 } }, 'Анимација:'), this.motion));
     ctl.append(h('div', { class: 'row', style: { marginTop: '10px' } },
-      h('button', { class: 'btn primary grow', 'data-spec': 'ik-solve', onclick: () => this.solve() }, 'Реши'),
-      h('button', { class: 'btn grow', onclick: () => this.reset() }, 'Врати цел')));
+      h('button', { class: 'btn primary grow', 'data-spec': 'ik-solve', onclick: () => this.solve() }, 'Пресметај'),
+      h('button', { class: 'btn grow', onclick: () => this.reset() }, 'Ресетирај')));
     ctl.append(h('div', { class: 'row' },
       h('button', { class: 'btn grow', onclick: () => this.useCurrent() }, 'Земи ја тековната поза'),
       h('button', { class: 'btn grow', onclick: () => bus.emit('request:stop') }, 'Стоп')));
@@ -55,8 +57,8 @@ export class IKPanel {
     // --- резултати ---
     this.result = h('div', { 'aria-live': 'polite' });
     this.solList = h('div', { class: 'solutions', 'data-spec': 'ik-solutions' });
-    root.append(h('h3', {}, 'Пронајдени конфигурации'), this.result, this.solList,
-      h('p', { class: 'note' }, 'Кликнете на решение за раката да се помести во таа конфигурација. Ознаки: рамо напред/назад, лакт горе/долу, знак на зглобот 2.'));
+    root.append(h('h3', {}, 'Решенија'), this.result, this.solList,
+      h('p', { class: 'note' }, 'Кликнете на решение за раката да се помести во таа конфигурација. Ознаки: рамо напред/назад, лакт горе/долу, знак на зглобот 2. Сите ја погодуваат позицијата, а Δор. е отстапувањето од бараната ориентација; најдоброто е прво.'));
 
     bus.on('state:changed', (s) => { this.current = s; if (this.chkFixed.checked) this.lockOrientation(s); });
     bus.on('target:changed', (e) => { if (e.source !== 'ik-form') this.setTarget(e.p, e.rpy, false); if (e.source === 'gizmo' && this.chkFollow.checked) this.follow(); });
@@ -171,7 +173,7 @@ export class IKPanel {
     const oriMsg = r.mode === 'position'
       ? 'Режим „само позиција“ — ориентацијата не е ограничена.'
       : best.oriErr * RAD < 0.5
-        ? 'Позицијата и ориентацијата се постигнати точно.'
+        ? 'Првото решение ги постигнува и позицијата и ориентацијата.'
         : `Позицијата е точна; бараната ориентација не е целосно остварлива со 5 СС — најблиската е ${fmt(best.oriErr * RAD, 1)}° подалеку.`;
     this.result.append(h('div', { class: 'ik-info' + (r.mode === 'pose' && best.oriErr * RAD >= 0.5 ? ' warn' : '') },
       h('strong', {}, `Пронајдени решенија: ${r.solutions.length}`),

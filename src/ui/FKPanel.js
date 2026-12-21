@@ -12,7 +12,7 @@ export class FKPanel {
     this.model = model;
     this.items = [];
     root.append(
-      h('h3', {}, 'Рачно поставување на аглите'),
+      h('h3', {}, 'Директна кинематика'),
       h('p', { class: 'note' }, 'Секој лизгач врти по еден серво мотор. Опсегот е механичкото ограничување запишано во robot-config.json, а положбата на хватачот веднаш се пресметува со DH моделот.'),
     );
     const box = h('div', { class: 'box', 'data-spec': 'fk-sliders' });
