@@ -197,7 +197,6 @@ async function boot() {
     if (e.key === 'Escape') bus.emit('request:stop');
   });
 
-
   // ---------------- главна јамка ----------------
   sm.onFrame((dt) => controller.update(dt));
   controller.emit('init');
@@ -218,5 +217,8 @@ async function boot() {
 boot().catch((err) => {
   console.error(err);
   const t = document.getElementById('loading-text');
-  if (t) t.textContent = `Грешка при стартување: ${err.message}`;
+  if (!t) return;
+  t.textContent = /webgl/i.test(err.message)
+    ? 'Прелистувачот нема пристап до 3Д графика (WebGL). Вклучете „hardware acceleration“ во поставките на прелистувачот или отворете ја страницата во друг прелистувач (Chrome, Edge, Firefox).'
+    : `Грешка при стартување: ${err.message}`;
 });

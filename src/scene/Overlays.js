@@ -110,13 +110,13 @@ export class WorkspaceView {
     const c = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const t = Math.sqrt(ws.manip[i] / (mmax || 1));
-      c.setHSL(0.72 - 0.58 * t, 0.75, 0.32 + 0.28 * t);
+      c.setHSL(0.72 - 0.62 * t, 0.85, 0.34 + 0.12 * t); // виолетова = мала, портокалова = голема манипулабилност
       col.set([c.r, c.g, c.b], 3 * i);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(ws.points, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.0032, vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.0062, vertexColors: true, sizeAttenuation: true, transparent: true, opacity: 0.6, depthWrite: false }));
     this.points.visible = false;
     this.sm.robotRoot.add(this.points);
 

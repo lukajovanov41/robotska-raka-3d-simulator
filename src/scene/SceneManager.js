@@ -71,6 +71,16 @@ export class SceneManager {
     this.robotRoot.scale.setScalar(0.001);
     this.scene.add(this.robotRoot);
 
+    // Исцртување по потреба: сцената се рендерира само додека нешто се менува (настан, глушец,
+    // камера, промена на големина) и уште кратко потоа; во мирување графичката картичка не работи.
+    this.awakeUntil = 0;
+    this.frames = 0;
+    this.wake(3000);
+    bus.onAny(() => this.wake());
+    this.controls.addEventListener('change', () => this.wake());
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown']) window.addEventListener(ev, () => this.wake(), { passive: true });
+    document.addEventListener('visibilitychange', () => this.wake());
+
     this.clock = new THREE.Clock();
     this.resize = this.resize.bind(this);
     new ResizeObserver(this.resize).observe(container);
@@ -101,7 +111,11 @@ export class SceneManager {
     this.labelRenderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.wake();
   }
+
+  /** Сцената се исцртува уште најмалку ms милисекунди. */
+  wake(ms = 1000) { this.awakeUntil = Math.max(this.awakeUntil, performance.now() + ms); }
 
   onFrame(cb) { this.callbacks.push(cb); }
 
@@ -109,8 +123,10 @@ export class SceneManager {
     const dt = Math.min(0.05, this.clock.getDelta());
     for (const cb of this.callbacks) cb(dt);
     this.controls.update();
+    if (performance.now() > this.awakeUntil) return;
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
+    this.frames++;
   }
 
   /** Претвора точка од роботски (mm, Z нагоре) во светски Three.js координати. */

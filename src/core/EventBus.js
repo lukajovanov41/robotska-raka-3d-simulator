@@ -18,8 +18,12 @@
 export class EventBus {
   constructor() {
     this.handlers = new Map();
+    this.taps = new Set();
     this.debug = false;
   }
+
+  /** Слушател за секој настан (сцената го користи за да знае кога треба да се исцрта). */
+  onAny(fn) { this.taps.add(fn); return () => this.taps.delete(fn); }
 
   /** Претплата; враќа функција за откажување. */
   on(type, fn) {
@@ -35,6 +39,7 @@ export class EventBus {
 
   emit(type, payload = {}) {
     if (this.debug) console.debug('[event]', type, payload);
+    for (const fn of this.taps) fn(type);
     const set = this.handlers.get(type);
     if (!set) return;
     for (const fn of [...set]) {
